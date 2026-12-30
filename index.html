@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>1v1 Hoops Investor</title>
+<meta name="claude:search" content="A single-player basketball investing game styled like a plain 1990s web page. You and 4 bots secretly invest up to $10 a season in 1v1 basketball players, choose which traits to upgrade, then watch a 9-game season, semifinals and a final. Players age, retire, get relegated and promoted, and have career stats. A fun corner has free throws, badges, records and a guestbook. A sports management and blind-bidding strategy game.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:900px;padding:12px;background:#fff;color:#000;color-scheme:light;font:16px/1.4 "Times New Roman",Times,serif}
+h1{font-size:30px;margin:4px 0}
+h2{font-size:22px;margin:20px 0 6px}
+h3{font-size:18px;margin:16px 0 4px}
+p{margin:6px 0}
+hr{margin:12px 0}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;margin:6px 0}
+th,td{border:1px solid #808080;padding:3px 7px;text-align:center;white-space:nowrap}
+th{background:#e0e0e0}
+td.l,th.l{text-align:left}
+tr.me{background:#ffffcc}
+tr.out{color:#767676;text-decoration:line-through}
+.up{color:#006400;font-size:13px}
+.dn{color:#a00000;font-size:13px}
+td.me{background:#ffffcc}
+.scroll .name{position:sticky;left:0;background:#fff}
+.err{color:#c00000}
+button{font:15px Arial,Helvetica,sans-serif;padding:4px 10px;min-height:32px}
+button.go{font-weight:bold;padding:8px 16px;min-height:44px}
+button.link{border:0;background:none;padding:0;min-height:0;font:inherit;color:#0000ee;text-decoration:underline;cursor:pointer}
+.pm{width:36px;padding:0}
+.n{display:inline-block;min-width:30px}
+.small{font-size:14px}
+.wrap{white-space:normal}
+.count{background:#000;color:#0f0;font-family:"Courier New",monospace;padding:0 4px}
+.tick{overflow:hidden;white-space:nowrap;font-size:14px;color:#c00000}
+.tick span{display:inline-block;padding-left:100%;animation:tick 60s linear -9s infinite}
+.tick:hover span{animation-play-state:paused}
+@keyframes tick{to{transform:translateX(-100%)}}
+input{font:16px Arial,Helvetica,sans-serif;padding:4px;max-width:100%}
+.lane{position:relative;height:30px;max-width:320px;margin:0 10px;border:1px solid #808080}
+.lane i{position:absolute;left:41%;width:18%;top:0;bottom:0;background:#ffffcc}
+.lane b{position:absolute;left:0;top:2px;transform:translateX(-50%)}
+.drop{position:fixed;top:-50px;pointer-events:none;animation:drop 3s ease-in forwards}
+@keyframes drop{to{transform:translateY(115vh) rotate(540deg)}}
+@media(prefers-reduced-motion:reduce){.tick{overflow-x:auto}.tick span{animation:none;padding-left:0}}
+@media(max-width:600px){th,td{padding:3px 4px;font-size:14px}h1{font-size:25px}.pm{width:36px;height:36px}}
+</style>
+</head>
+<body>
+<h1>1v1 Hoops Investor</h1>
+<div class="tick" aria-hidden="true"><span id="tick"></span></div>
+<div id="app"></div>
+<hr>
+<details id="rules">
+<summary><b>Rules</b></summary>
+<ul>
+<li>You and 4 bots each start season 1 with $10.</li>
+<li>10 players have 5 traits rated 0 to 10: strength, speed, shooting, perimeter defense and paint defense. New players start at 2 in each, 10/50 in total.</li>
+<li>Before every season, each player spends $10 on their own traits. $1 buys 1 point. You see this before you invest.</li>
+<li>You then invest up to $10 of your money in 1 or 2 players, and you choose which traits it upgrades. The bots do the same. Nobody sees anyone else's picks until they are all in.</li>
+<li>A trait can't go above 10. If several investors overfill a trait, the extra goes to that player's lowest trait.</li>
+<li>Every player plays every other player once (9 games, first to 11). The top 4 go to the semifinals: 1st v 4th and 2nd v 3rd. The winners play the final.</li>
+</ul>
+<p><b>Money</b></p>
+<ul>
+<li id="points"></li>
+<li>You earn a cut of your players' points. Your cut is your $ divided by all the $ in that player this season, including the player's own $10. So backing a player nobody else picked pays more.</li>
+<li><b>Loyalty:</b> each season in a row you invest in a player makes your $ count 20% more when the cut is worked out, up to double. Skip a season and it resets. It is kept while a player is in the minor league.</li>
+<li>All the money invested, plus $1, goes back to investors in proportion to the points they earned. So the total cash in the game grows by $1 a season.</li>
+<li>If you end a season with less than $1, you are bankrupt and your game is over. When a bot goes bankrupt, a new investor takes the seat with $10. Payouts are slightly smaller for a few seasons after that, until the total is back on track.</li>
+</ul>
+<p><b>Between seasons</b></p>
+<ul>
+<li><b>Aging:</b> players 23 and under gain 2 points. From 28, players lose strength and speed: 1 point at 28, 2 at 29, and so on.</li>
+<li><b>Retirement:</b> possible from 34 (20% chance) and more likely every year after that. A new player takes the place.</li>
+<li><b>Relegation:</b> last place drops to the minor league. The place goes to a new player, or 1 time in 3 to the best minor league player. Minor leaguers train and gain 2 points a year.</li>
+<li>All returning players' traits then drop by the same amount, so the league average goes back to 10/50. No trait goes below 0.</li>
+</ul>
+<p><b>How traits win games:</b> on each possession the player attacks inside or shoots from outside, a little more often whichever suits them better.<br>
+Inside: strength and speed, against paint defense and strength.<br>
+Outside: shooting and speed, against perimeter defense and speed.</p>
+</details>
+<p id="newgame"></p>
+<hr>
+<p id="foot" class="small"></p>
+
+<script id="engine">
+const TRAITS=['Strength','Speed','Shooting','Perim D','Paint D'];
+const NAMES=['Tank Willis','Dre Fontaine','Lefty Moore','Big Otis','Jet Carter','Silk Johnson','Moose Kowalski','Ziggy Reyes','Doc Whitfield','Ace Okafor'];
+const FIRST='Thelonious Zebulon Octavio Caspian Ignatius Bartholomew Lysander Quill Fennimore Osgood Tavish Emeka Ravindra Soren Baxter Cosmo Dashiell Evander Florian Gideon Hollis Ichabod Jericho Kazimir Leopold Montgomery Nikolai Ozzie Percival Quentin Rutger Sylvester Tobias Ulysses Viktor Wendell Xander Yusuf Zoltan Ambrose Bodhi Cormac Desmond Ezekiel Finnegan Gulliver Horatio Ivo Jedediah Kwabena Lorcan Matthias Noor Olumide Phineas Rafferty Santiago Thaddeus Umberto Vaughn Winslow Yannick Zephyr Anselm Bronson Cassius Diego Enzo Fitzgerald Gunnar Hiroshi Isidore Jasper Keanu Lazlo Mordecai Nehemiah Orlando Pax Reuben Stellan Tariq Uriah Vincenzo Wolfgang Yorick Zander Alaric Booker Crispin Dov Elio Fox Griffin Huxley Idris Jules Kieran Linus Magnus Nico Otis Pierce Rufus'.split(' ');
+const LAST='Pumphrey Okonkwo Vandersloot Bumbershoot Castellanos Dragomir Featherstone Grimaldi Hollingberry Ishikawa Jankowski Kettleman Lundqvist Mbeze Nightingale Oyelaran Pettibone Quackenbush Rosenthal Szymanski Thistlewood Underhill Vasquez Wigglesworth Xanthos Yamaguchi Zimmerman Abernathy Birdsong Crabtree Dinkelman Eriksen Fitzwilliam Goldfarb Hathaway Iglesias Jamboree Kowalczyk Lovelace McGillicuddy Nakagawa Ostrowski Papadakis Quimby Ravenscroft Sinclair Tomlinson Umana Villanueva Wojcik Yarborough Zapata Applewhite Bannerjee Cobbleton Delacroix Eastwick Farnsworth Gallivant Honeycutt Ivanovic Jefferies Kingfisher Longacre Marmaduke Nwosu Oglethorpe Peppercorn Quintero Rockwell Stormont Tremaine Upchurch Velazquez Winterbourne Yoon Zielinski Ashdown Buckminster Cavendish Drinkwater Ellsworth Foxworthy Gravelle Hightower Inoue Juniper Kapoor Lightfoot Moonbeam Nettles Osterhaus Pickering Rainwater Silverstein Tumbleweed Urquhart Vandermeer Whitcombe Yellowhammer Zuckerbrot'.split(' ');
+const START_BOTS=[['Frank','Favorites'],['Sam','Sleepers'],['Dee','Defense'],['Sue','Shooters']];
+const NEW_BOTS=['Cornelius','Bernadette','Barnaby','Philippa','Archibald','Winifred','Balthazar','Marguerite','Reginald','Ottoline','Montague','Clementine','Horace','Priscilla','Mortimer','Gwendolyn','Rupert','Henrietta','Ferdinand','Beatrix'];
+const STYLES={Favorites:'backs high ratings',Sleepers:'backs overlooked players',Defense:'backs defenders',Shooters:'backs shooters',Youth:'backs young players',Loyal:'sticks with the same players'};
+const POINTS={win:2,semi:3,runner:8,champ:17};
+const SELF=10,CAP=10,LIMIT=10,GROWTH=1,STAKE=10;
+const LOYAL=.2,LOYAL_MAX=5;       // +20% weight per season in a row, up to +100%
+const EDGE=0.033,NOISE=.4,TASTE=.15,STAY=.6;
+const PROMOTE=1/3,DECLINE=28;
+const sum=a=>a.reduce((x,y)=>x+y,0);
+const rnd=n=>Math.floor(Math.random()*n);
+const cents=x=>Math.round(x*100)/100;
+const total=p=>sum(p.t);
+
+function weighted(w){let r=Math.random()*sum(w);for(let i=0;i<w.length;i++)if((r-=w[i])<0)return i;return w.length-1}
+
+// Add points to a trait; anything over the cap spills into the lowest trait.
+function addPoints(t,i,n){
+  while(n>1e-9){
+    if(t[i]>=CAP-1e-9){const lo=t.indexOf(Math.min(...t));if(t[lo]>=CAP-1e-9)return;i=lo}
+    const k=Math.min(n,1,CAP-t[i]);t[i]+=k;n-=k;
+  }
+}
+
+const newPlayer=(name,age,season)=>({name,age,t:[2,2,2,2,2],status:'league',joined:season,last:'',titles:0,rel:0,log:[]});
+const newInvestor=(name,style,season)=>({name,style,money:STAKE,seasons:0,champs:0,out:false,joined:season});
+// No first or last name is used twice until the list runs out.
+function freshName(s){
+  const used=new Set(s.players.flatMap(p=>p.name.split(' ')));
+  const free=A=>{const x=A.filter(n=>!used.has(n));return (x.length?x:A)[rnd(x.length||A.length)]};
+  for(let i=0;i<200;i++){const n=free(FIRST)+' '+free(LAST);if(!s.players.some(p=>p.name===n))return n}
+  return free(FIRST)+' '+free(LAST)+' Jr. '+s.players.length;
+}
+
+function newGame(){
+  const ages=[20,21,22,24,25,26,27,28,30,31].sort(()=>Math.random()-.5);
+  const s={v:2,season:0,base:50,players:[],league:NAMES.map((_,i)=>i),
+    inv:[newInvestor('You','',1),...START_BOTS.map(b=>newInvestor(...b,1))],ledger:{},streak:{},hist:[],news:[],prev:[]};
+  ages.forEach(a=>s.players.push(newPlayer(freshName(s),a,1)));
+  startSeason(s);return s;
+}
+
+function startSeason(s){
+  s.season++;s.phase='invest';s.picks=[];s.results=[];s.round=0;s.semis=null;s.final=null;s.pay=null;s.draft=[];s.own={};
+  s.league.forEach(id=>{
+    const p=s.players[id],before=p.t.slice(),w=TRAITS.map(()=>Math.random()**2+.08);
+    for(let i=0;i<SELF;i++)addPoints(p.t,weighted(w.map((x,j)=>p.t[j]>=CAP?0:x+1e-6)),1);
+    s.own[id]=p.t.map((x,j)=>x-before[j]);
+  });
+}
+
+const budget=v=>v.out?0:Math.min(LIMIT,Math.floor(v.money+1e-9));
+const streak=(s,who,p)=>s.streak[who+':'+p]||0;
+const loyalty=(s,who,p)=>1+LOYAL*Math.min(LOYAL_MAX,streak(s,who,p));
+
+// Chance that traits a beat traits d in a game to 11.
+function winChance(a,d){
+  const x=scoreChance(a,d),y=scoreChance(d,a),n=22/(x+y);
+  return 1/(1+Math.exp(-1.7*(x-y)*n/Math.sqrt(n*(x*(1-x)+y*(1-y)))));
+}
+// Bots work out what each player should earn for every amount they could put in.
+// They only use public information: ratings, ages, loyalty and last season's picks.
+function botPick(s,b){
+  const v=s.inv[b],money=budget(v),style=v.style;if(!money)return [];
+  const L=s.league,P=L.map(id=>s.players[id]),tot=P.map(total);
+  const pull=tot.map(x=>Math.exp(x/7)),allPull=sum(pull);
+  const crowd=L.map((id,i)=>STAY*sum(s.prev.filter(k=>k.p===id&&k.who!==b).map(k=>k.amt*loyalty(s,k.who,id)))+20*pull[i]/allPull);
+  const foes=P.map((p,i)=>p.t.map(x=>Math.min(CAP,x+crowd[i]*.12)));
+  const avg=TRAITS.map((_,j)=>sum(foes.map(t=>t[j]))/foes.length);
+  const wins=(t,i)=>sum(foes.map((f,j)=>j===i?0:winChance(t,f)));
+  const pace=sum(foes.map((t,i)=>Math.exp(.5*wins(t,i))));
+  const plans=P.map((p,i)=>{
+    const loy=loyalty(s,b,L[i]),t=foes[i].map((x,j)=>Math.max(x,p.t[j])),real=p.t.slice(),add=[0,0,0,0,0];
+    const taste=1+TASTE*({Favorites:tot[i]/25-1,Sleepers:1-tot[i]/25,Defense:(p.t[3]+p.t[4])/10-1,Shooters:p.t[2]/5-1,
+      Youth:(27-p.age)/6,Loyal:Math.min(3,streak(s,b,L[i]))/2-.3}[style]);
+    const mood=taste*(1+.012*(27-p.age))*(1+NOISE*(Math.random()-.5)),out=[null];
+    for(let m=1;m<=money;m++){
+      let best=-1,top=-9;
+      for(let j=0;j<5;j++)if(real[j]+1<=CAP){
+        const q=t.slice();q[j]=Math.min(CAP,q[j]+1);
+        const g=winChance(q,avg)*(1+.03*Math.random())*((style==='Defense'&&j>2)||(style==='Shooters'&&j===2)?1.01:1);
+        if(g>top){top=g;best=j}
+      }
+      if(best<0)break;
+      real[best]++;add[best]++;t[best]=Math.min(CAP,t[best]+1);
+      const w=wins(t,i),pts=w*POINTS.win+Math.min(POINTS.champ,sum(Object.values(POINTS))*Math.exp(.5*w)/pace);
+      out.push({ev:mood*pts*loy*m/(SELF+crowd[i]+loy*m),t:add.slice()});
+    }
+    return out;
+  });
+  // Best way to split the money over one or two players.
+  let pick=null,top=-1;
+  const seen=(i,m,j,n)=>{const e=(plans[i][m]?.ev||0)+(n?plans[j][n]?.ev||0:0);if(plans[i][m]&&(!n||plans[j][n])&&e>top){top=e;pick=[[i,m],[j,n]]}};
+  for(let i=0;i<P.length;i++){
+    for(let m=1;m<=money;m++)seen(i,m,0,0);
+    for(let j=0;j<P.length;j++)if(j!==i)for(let m=1;m<money;m++)seen(i,m,j,money-m);
+  }
+  return (pick||[]).filter(x=>x[1]).map(([i,m])=>({who:b,p:L[i],t:plans[i][m].t,amt:sum(plans[i][m].t)}));
+}
+
+// mine: [{p,t:[5 whole numbers]}]
+function submit(s,mine){
+  const all=mine.filter(m=>sum(m.t)>0).map(m=>({who:0,p:m.p,t:m.t.slice(),amt:sum(m.t)}));
+  s.inv.forEach((v,b)=>{if(b)all.push(...botPick(s,b))});   // bots never look at your picks
+  s.picks=all;
+  s.inv.forEach(v=>{if(!v.out)v.seasons++});
+  all.forEach(k=>{s.inv[k.who].money-=k.amt;k.t.forEach((n,j)=>addPoints(s.players[k.p].t,j,n))});
+  const n=s.league.length,ids=s.league.slice().sort(()=>Math.random()-.5);
+  s.sched=[];
+  for(let r=0;r<n-1;r++){
+    s.sched.push(Array.from({length:n/2},(_,i)=>[ids[i],ids[n-1-i]]));
+    ids.splice(1,0,ids.pop());
+  }
+  s.phase='reveal';
+}
+
+function scoreChance(a,d){
+  const inside=.55*a[0]+.45*a[1]-(.85*d[4]+.15*d[0]);
+  const outside=.75*a[2]+.25*a[1]-(.85*d[3]+.15*d[1]);
+  const pick=1/(1+Math.exp((outside-inside)*.12));
+  const f=e=>1/(1+Math.exp(-e*EDGE));
+  return pick*f(inside)+(1-pick)*f(outside);
+}
+function playGame(s,a,b){
+  const ta=s.players[a].t,tb=s.players[b].t,ca=scoreChance(ta,tb),cb=scoreChance(tb,ta);
+  let sa=0,sb=0,ball=Math.random()<.5;
+  while(sa<11&&sb<11){if(ball){if(Math.random()<ca)sa++}else if(Math.random()<cb)sb++;ball=!ball}
+  return {a,b,sa,sb};
+}
+const winner=g=>g.sa>g.sb?g.a:g.b, loser=g=>g.sa>g.sb?g.b:g.a;
+
+function playRound(s){
+  s.phase='season';
+  s.results.push(s.sched[s.round].map(([a,b])=>playGame(s,a,b)));
+  if(++s.round===9)s.phase='seasonEnd';
+}
+function table(s){
+  const T={};s.league.forEach(p=>T[p]={p,w:0,l:0,f:0,a:0,d:0});
+  s.results.flat().forEach(g=>{T[winner(g)].w++;T[loser(g)].l++;
+    T[g.a].f+=g.sa;T[g.a].a+=g.sb;T[g.b].f+=g.sb;T[g.b].a+=g.sa});
+  Object.values(T).forEach(x=>x.d=x.f-x.a);
+  return Object.values(T).sort((x,y)=>y.w-x.w||y.d-x.d||total(s.players[y.p])-total(s.players[x.p])||x.p-y.p);
+}
+function playSemis(s){const T=table(s);s.semis=[playGame(s,T[0].p,T[3].p),playGame(s,T[1].p,T[2].p)];s.phase='semis'}
+function playFinal(s){s.final=playGame(s,winner(s.semis[0]),winner(s.semis[1]));payOut(s);record(s);s.phase='payout'}
+
+const cash=s=>sum(s.inv.map(v=>v.money));
+function payOut(s){
+  const T=table(s),champ=winner(s.final),run=loser(s.final),sl=s.semis.map(loser);
+  s.earn={};T.forEach(x=>s.earn[x.p]=x.w*POINTS.win+(x.p===champ?POINTS.champ:x.p===run?POINTS.runner:sl.includes(x.p)?POINTS.semi:0));
+  const weight=k=>k.amt*loyalty(s,k.who,k.p);
+  s.pay=s.picks.map(k=>{
+    const cut=weight(k)/(SELF+sum(s.picks.filter(q=>q.p===k.p).map(weight)));
+    return {...k,loy:loyalty(s,k.who,k.p),cut,pts:cut*s.earn[k.p]};
+  });
+  // The pot is what was invested plus $1, so all cash in the game grows $1 a season.
+  // After a new investor brings in $10, smaller pots bring the total back on track.
+  const put=sum(s.pay.map(k=>k.amt)),goal=s.base+GROWTH*s.season-cash(s);
+  s.pot=cents(Math.max(put-2,Math.min(put+2,goal)));
+  const pts=sum(s.pay.map(k=>k.pts));
+  s.rate=pts?s.pot/pts:0;
+  s.pay.forEach(k=>k.got=pts?cents(k.pts*s.rate):k.amt);
+  if(pts){const top=s.pay.reduce((a,b)=>b.got>a.got?b:a);top.got=cents(top.got+s.pot-sum(s.pay.map(k=>k.got)))}
+  s.pay.forEach(k=>{const v=s.inv[k.who];v.money=cents(v.money+k.got);if(k.p===champ)v.champs++;
+    const l=(s.ledger[k.p]??={})[k.who]??={amt:0,got:0,n:0};l.amt+=k.amt;l.got=cents(l.got+k.got);l.n++});
+  s.league.forEach(p=>s.inv.forEach((_,w)=>{const key=w+':'+p;
+    if(s.picks.some(k=>k.who===w&&k.p===p))s.streak[key]=(s.streak[key]||0)+1;else delete s.streak[key]}));
+  s.hist.unshift({season:s.season,champ,run,score:Math.max(s.final.sa,s.final.sb)+'-'+Math.min(s.final.sa,s.final.sb),
+    backers:s.picks.filter(k=>k.p===champ).map(k=>k.who),money:s.inv[0].money});
+  s.inv.forEach(v=>{if(!v.out&&v.money<1){v.out=true;v.outIn=s.season}});
+}
+// Career stats: one line per player per season. Playoff games count toward points, not the W-L record.
+function record(s){
+  const champ=winner(s.final),run=loser(s.final),extra=[...s.semis,s.final];
+  table(s).forEach((x,i)=>{
+    const p=s.players[x.p],res=x.p===champ?'Champion':x.p===run?'Final':i<4?'Semis':'';
+    let f=x.f,a=x.a;extra.forEach(g=>{if(g.a===x.p){f+=g.sa;a+=g.sb}else if(g.b===x.p){f+=g.sb;a+=g.sa}});
+    p.log.push({s:s.season,age:p.age,w:x.w,l:x.l,rank:i+1,res,f,a,rating:Math.round(total(p)*10)/10,
+      inv:sum(s.picks.filter(k=>k.p===x.p).map(k=>k.amt))});
+    p.last=x.w+'-'+x.l+(res?' '+res:'');
+    if(x.p===champ)p.titles++;
+  });
+}
+
+const retireChance=age=>age<34?0:Math.min(1,(age-33)*.2);
+function ageTraits(p){
+  p.age++;
+  if(p.age<=23)for(let i=0;i<2;i++)addPoints(p.t,rnd(5),1);
+  for(let left=Math.max(0,p.age-DECLINE+1);left>0;left--){
+    const j=p.t[0]+p.t[1]>.5?(p.t[0]>p.t[1]?0:1):p.t.indexOf(Math.max(...p.t));
+    p.t[j]=Math.max(0,p.t[j]-1);
+  }
+}
+function nextSeason(s){
+  const news=s.news=[],P=s.players,last=table(s).at(-1).p;
+  s.prev=s.picks;
+  // Minor league: train, age, sometimes retire.
+  const minors=P.map((_,i)=>i).filter(i=>P[i].status==='minor');
+  minors.forEach(i=>{const p=P[i];ageTraits(p);for(let k=0;k<2;k++)addPoints(p.t,rnd(5),1);
+    if(Math.random()<retireChance(p.age)){p.status='retired';p.retired=s.season;news.push(`${p.name} (${p.age}) retired from the minor league.`)}});
+  // League: age, retire, relegate last place.
+  const gone=[];
+  s.league.forEach(i=>{const p=P[i];ageTraits(p);
+    if(Math.random()<retireChance(p.age)){p.status='retired';p.retired=s.season;gone.push(i);news.push(`${p.name} retired at age ${p.age}.`)}});
+  let relegated=-1;
+  if(!gone.includes(last)){relegated=last;P[last].status='minor';P[last].rel++;gone.push(last);news.push(`${P[last].name} finished last and was relegated to the minor league.`)}
+  const stay=s.league.filter(i=>!gone.includes(i)),joining=[];
+  const ready=minors.filter(i=>P[i].status==='minor').sort((a,b)=>total(P[b])-total(P[a]));
+  gone.forEach(i=>{
+    if(i===relegated&&ready.length&&Math.random()<PROMOTE){
+      const b=ready[0];P[b].status='league';joining.push(b);news.push(`${P[b].name} (${P[b].age}) was promoted back from the minor league.`);
+    }else{
+      const p=newPlayer(freshName(s),19+rnd(4),s.season+1);P.push(p);joining.push(P.length-1);news.push(`${p.name} (${p.age}) is a new player in the league.`);
+    }
+  });
+  // One uniform drop for everyone who stayed, so the whole league averages 10/50 again.
+  const target=10*s.league.length-sum(joining.map(i=>total(P[i])));
+  let lo=0,hi=10;
+  for(let i=0;i<60;i++){const d=(lo+hi)/2;sum(stay.flatMap(i=>P[i].t.map(x=>Math.max(0,x-d))))>target?lo=d:hi=d}
+  [...stay,...(relegated<0?[]:[relegated])].forEach(i=>P[i].t=P[i].t.map(x=>Math.max(0,x-lo)));
+  s.drop=lo;s.league=s.league.filter(i=>!gone.includes(i)).concat(joining);
+  // A new investor takes each bankrupt bot's seat.
+  s.inv.slice().forEach((v,i)=>{
+    if(!i||!v.out||v.replaced)return;
+    v.replaced=true;v.money=0;
+    const used=s.inv.map(x=>x.name),name=NEW_BOTS.find(n=>!used.includes(n))||'Investor '+s.inv.length,keys=Object.keys(STYLES);
+    const n=newInvestor(name,keys[rnd(keys.length)],s.season+1);
+    s.inv.push(n);news.push(`${v.name} went bankrupt. ${n.name} takes the open seat with $${STAKE}.`);
+  });
+  startSeason(s);
+}
+
+// Saves from the first version of the game keep going under the new rules.
+function upgrade(o){
+  if(o.v===2)return o;
+  const ages=[20,21,22,24,25,26,27,28,30,31].sort(()=>Math.random()-.5);
+  const s={...o,v:2,since:o.season,ledger:{},streak:{},news:[],prev:o.prev||[],league:NAMES.map((_,i)=>i)};
+  s.players=o.players.map((p,i)=>({...newPlayer(p.name,ages[i],1),t:p.t,last:p.last,titles:p.titles}));
+  s.inv=o.inv.map((v,i)=>({...v,style:i?START_BOTS[i-1][1]:'',joined:1}));
+  s.own=Object.fromEntries(o.own.map((x,i)=>[i,x]));
+  const done=o.phase==='payout'?o.season:o.season-1;
+  s.base=cents(cash(s)+sum(done===o.season?[]:o.picks.map(k=>k.amt))-done);
+  if(o.phase==='payout'){record(s);s.players.forEach((p,i)=>{p.titles=o.players[i].titles});s.pay=[];s.pot=0;s.rate=0;if(!s.inv[0].out)nextSeason(s)}
+  return s;
+}
+</script>
+
+<script>
+// Useless features. Nothing in here touches the game: it only reads the game state.
+const FKEY='hoops-investor-fun';
+let F={visits:0,bounce:0,dogs:0,ftBest:0,badges:{},guests:[],secret:0};
+try{F={...F,...JSON.parse(localStorage.getItem(FKEY)||'{}')}}catch(e){}
+const fsave=()=>{try{localStorage.setItem(FKEY,JSON.stringify(F))}catch(e){}};
+F.visits++;fsave();
+const calm=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+const esc=x=>String(x).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const hash=x=>{let h=2166136261;for(const c of String(x)){h^=c.charCodeAt(0);h=Math.imul(h,16777619)}h^=h>>>15;h=Math.imul(h,2246822507);h^=h>>>13;return h>>>0};
+const pickBy=(key,a)=>a[hash(key)%a.length];   // same key, same answer, so nothing changes on a redraw
+const any=a=>a[rnd(a.length)];
+
+const NICK=['The Accountant','Soup','The Polite Tornado','Elbows','Two Naps','The Librarian','Gravy','Captain Maybe','The Weather','Left Sock','Doorbell','The Substitute Teacher','Biscuit','Mild Thunder','The Filing Cabinet','Uncle','Velcro','The Quiet Car','Pickle','Overtime','The Spreadsheet','Lunchbox'];
+const TOWN=['Lower Biscuit','Port Gravel','Mildew Falls','East Westfield','New Old Town','Turnip Creek','Dusty Elbow','Fort Napkin','Lake Regret','Cape Mustard','Upper Basement','Goose Junction','Saint Leftover','Pebble Bottom','Noodle Bay'];
+const SNACK=['a cold baked potato','exactly 11 grapes','soup, through a straw','peanut butter on a fork','one enormous pretzel','dry cereal','a warm yogurt','somebody else\'s sandwich','pickle juice','a whole cucumber','birthday cake, any day','three boiled eggs'];
+const PET=['a tortoise named Kevin','two ferrets','a suspicious goose','a goldfish called Coach','a pet rock (retired)','a parrot that calls fouls','eleven cats','a very calm horse','an iguana named Susan','no pets, but a strong bond with a lamp'];
+const HOBBY=['competitive whittling','collecting spoons','birdwatching','making tiny hats','arguing with maps','jigsaw puzzles','slow karaoke','rating benches','folding fitted sheets','extreme gardening','naming clouds'];
+const FEAR=['escalators','balloons','the word "moist"','geese','mascots','open umbrellas','mannequins','the number 7','loud soup','revolving doors'];
+const QUOTE=['I give it 110%, but only on Tuesdays.','Defense wins championships. So does scoring.','I have never read my own contract.','The rim and I are on speaking terms again.','I would like to thank my knees.','Pressure is for tires.','I thought this was a cooking league.','You miss 100% of the buses you do not catch.','My strategy is mostly vibes and calcium.','I am told it was a good game.','I only pass to myself. It is 1v1.'];
+const SIGN=['Aries','Taurus','Gemini','Cancer','Leo','Virgo','Libra','Scorpio','Sagittarius','Capricorn','Aquarius','Pisces'];
+
+function facts(p){
+  const k=p.name,row=(a,b)=>`<tr><td class="l">${a}</td><td class="l wrap">${b}</td></tr>`;
+  return `<h3>Useless facts</h3><table>${row('Nickname',pickBy(k+'n',NICK))}${row('Jersey number',hash(k+'j')%100)}${row('Hometown',pickBy(k+'t',TOWN))}${row('Star sign',pickBy(k+'z',SIGN))}${row('Shoe size',10+hash(k+'s')%19/2)}${
+    row('Pregame snack',pickBy(k+'e',SNACK))}${row('Pets',pickBy(k+'p',PET))}${row('Hobby',pickBy(k+'h',HOBBY))}${row('Afraid of',pickBy(k+'f',FEAR))}${row('Quote',`"${pickBy(k+'q',QUOTE)}"`)}</table>`;
+}
+
+const SKY=['Sunny','Drizzle','Fog, indoors somehow','Light confetti','Windy near the free throw line','Partly cloudy','Hail (it was popcorn)','Unusually beige','Humid','Snow in the parking lot'];
+const SHOW=['a man balancing chairs','a dog in a tiny jersey','a tuba solo','the national yo-yo team','a very long raffle','kids racing in inflatable shoes','a magician who lost his rabbit','synchronized mopping','an interpretive dance about taxes','a T-shirt cannon that only fires socks','nothing, the band got lost'];
+const TALK=['I already bought the trophy shelf.','I am not worried. I am sweating for other reasons.','My spreadsheet says I win. My spreadsheet is a napkin.','Nice portfolio. Did it come with a warning label?','I picked my players by smell this year.','My mom says I am the best investor here.','I would explain my plan, but I do not have one.','Loyalty matters. Until about Thursday.','I did not cry after last season. It was the onions.','Somebody tell You to check the standings.','I have a good feeling about this. I also had one last year.'];
+const AWARD=['Best Hair','Most Snacks Eaten on Court','Loudest Shoes','Nicest Handwriting','Most Apologies','Longest Stretch','Best Handshake','Most Confused by the Rules','Best Impression of a Lamp','Fastest to the Buffet'];
+
+function around(S){
+  const k=S.season+'-'+S.phase+'-'+S.round,bots=S.inv.filter((v,i)=>i&&!v.out),b=bots.length?pickBy(k+'b',bots):null,L=S.league.map(i=>S.players[i].name);
+  let out='';
+  if(S.phase==='payout'){
+    const a=hash(S.season+'a')%AWARD.length;
+    out=`<li>${[0,1,2].map(i=>`${AWARD[(a+i*3)%AWARD.length]}: <b>${pickBy(S.season+'w'+i,L)}</b>`).join('</li><li>')}</li>`;
+  }else if(S.phase!=='invest')out=`<li>Attendance: ${(hash(k+'a')%4000+212).toLocaleString('en-US')}, plus one pigeon.</li><li>Weather: ${pickBy(k+'w',SKY)}.</li><li>Halftime show: ${pickBy(k+'h',SHOW)}.</li>`;
+  return `<h2>${S.phase==='payout'?'Awards nobody asked for':'Around the league'}</h2><ul>${out}${b?`<li>${b.name} says: "${pickBy(k+'t',TALK)}"</li>`:''}</ul>`;
+}
+
+const NEWS=[
+  (p,q)=>`${p} spotted eating ${pickBy(p+'e',SNACK)} during warmups`,(p,q)=>`${p} and ${q} no longer sharing a locker after "the soup thing"`,
+  p=>`Doctors confirm ${p} is "just tall"`,p=>`${p} changes jersey number, forgets old one`,(p,q)=>`${p} challenges ${q} to a staring contest, blinks`,
+  p=>`Local goose banned from arena after stealing ball from ${p}`,p=>`${p} releases debut album of dribbling sounds`,(p,q,b)=>`${b} denies owning a boat shaped like a wallet`,
+  (p,q,b)=>`${b} seen shaking a vending machine for investment capital`,()=>'League reminds fans that the hoop is not a chair',()=>'Referee loses whistle, simply says "tweet" all game',
+  p=>`${p} says new shoes are "too loud"`,()=>'Hot dog stand sells out of hot dogs, begins selling warm sticks',(p,q)=>`${q} still explaining a card trick to ${p}`,
+  p=>`${p} thanks fans, family and "whoever invented knees"`,()=>'Scoreboard repaired; now also tells you the time in Lisbon'];
+let tick='';
+function ticker(S){
+  const key=S.season+S.phase;if(tick===key)return;tick=key;
+  const L=S.league.map(i=>S.players[i].name).sort(()=>Math.random()-.5),b=any(S.inv.slice(1).filter(v=>!v.out).concat({name:'Nobody'})).name;
+  document.getElementById('tick').textContent='*** '+NEWS.slice().sort(()=>Math.random()-.5).slice(0,5).map((f,i)=>f(L[i],L[i+5],b)).join(' *** ')+' ***';
+}
+
+const RANK=[[0,'Unpaid intern'],[5,'Couch scout'],[10,'Person with opinions'],[15,'Assistant to the investor'],[20,'Regional hoops enthusiast'],[30,'Serious person with a folder'],[45,'Basketball baron'],[65,'Hoops tycoon'],[90,'Owner of several boats']];
+const BADGES=[
+  ['champ','Ring bearer','Back a champion',S=>S.inv[0].champs>=1],['champ5','Handful of rings','Back 5 champions',S=>S.inv[0].champs>=5],
+  ['ten','Regular','Play 10 seasons',S=>S.inv[0].seasons>=10],['25','Quarter century','Reach $25',S=>S.inv[0].money>=25],['50','Fancy wallet','Reach $50',S=>S.inv[0].money>=50],
+  ['loyal','Ride or die','Reach +100% loyalty with a player',S=>Object.keys(S.streak).some(k=>k.startsWith('0:')&&S.streak[k]>=5)],
+  ['last','Oops','Invest in a player who finishes last',S=>S.phase==='payout'&&S.picks.some(k=>!k.who&&k.p===table(S).at(-1).p)],
+  ['broke','Character building','Go bankrupt',S=>S.inv[0].out],['bounce','Dribbler','Bounce the ball 100 times',()=>F.bounce>=100],
+  ['dogs','Mustard on everything','Eat 10 hot dogs',()=>F.dogs>=10],['ft','Ice water','Make 5 free throws in a row',()=>F.ftBest>=5],['secret','Snoop','Find the secret',()=>F.secret>0]];
+function badges(S){let n=0;BADGES.forEach(b=>{if(!F.badges[b[0]]&&b[3](S)){F.badges[b[0]]=1;n=1}});if(n)fsave()}
+const shelf=()=>`<ul>${BADGES.map(b=>`<li>${F.badges[b[0]]?`<b>[X] ${b[1]}</b>`:`[&nbsp;&nbsp;] ${b[1]}`}: ${b[2]}</li>`).join('')}</ul>`;
+
+function records(S){
+  const all=S.players.flatMap(p=>p.log.map(x=>({...x,name:p.name})));if(!all.length)return '<p>No records yet. Finish a season first.</p>';
+  const top=(f,A=all)=>A.reduce((a,b)=>f(b)>f(a)?b:a),row=(a,x,b)=>`<tr><td class="l">${a}</td><td class="l">${x.name}</td><td class="l">${b}</td></tr>`;
+  const best=top(x=>x.w*1e4+x.f-x.a),bad=top(x=>x.l*1e4+x.a-x.f),pts=top(x=>x.f),old=all.filter(x=>x.res==='Champion'),t=S.players.reduce((a,b)=>b.titles>a.titles?b:a);
+  const o=top(x=>x.age,old),y=top(x=>-x.age,old);
+  return `<div class="scroll"><table><tr><th class="l">Record</th><th class="l">Player</th><th class="l">Details</th></tr>${row('Best season',best,`${best.w}-${best.l}, season ${best.s}`)}${row('Worst season',bad,`${bad.w}-${bad.l}, season ${bad.s}`)}${
+    row('Most points in a season',pts,`${pts.f}, season ${pts.s}`)}${row('Most titles',t,t.titles)}${row('Oldest champion',o,`age ${o.age}, season ${o.s}`)}${row('Youngest champion',y,`age ${y.age}, season ${y.s}`)}</table></div>`;
+}
+function hall(S){
+  const H=S.players.filter(p=>p.status==='retired'&&p.titles>0).sort((a,b)=>b.titles-a.titles);
+  return H.length?`<ul>${H.map(p=>`<li><b>${p.name}</b>, "${pickBy(p.name+'n',NICK)}" of ${pickBy(p.name+'t',TOWN)}. ${p.titles} title${p.titles>1?'s':''}. Remembered for ${pickBy(p.name+'h',HOBBY)}.</li>`).join('')}</ul>`:'<p>Empty. A player gets in by winning a title and then retiring.</p>';
+}
+const BALL=['Ask again after the timeout.','The backboard says yes.','Outlook: airball.','Definitely, unless it is Sunday.','My sources say invest in socks.','Swish.','Not with those knees.','It is certain. I am a ball.','Traveling. Lose a turn.','Only if nobody is looking.'];
+const MAIL=['Dear investor, my grandson has your poster. He is 46. Please send another.','Dear investor, I named my boat after your second pick. It sank.','Dear investor, why do they not simply make the hoop bigger?','Dear investor, I have watched every game and still do not know the rules. Big fan.','Dear investor, please return my ladder.','Dear investor, you once waved at me. It was at a bus. I treasure it.','Dear investor, my cat only watches when your players lose. She is very happy.'];
+const guests=()=>[['Frank','First!!!'],['Dee','Nice site. Needs more defense.'],['The arena goose','honk'],...F.guests].map(g=>`<li><b>${esc(g[0])}</b>: ${esc(g[1])}</li>`).join('');
+const FUN={
+  bounce(){F.bounce++;const n=F.bounce,b=document.getElementById('ball');b.textContent=n%2?'o':'O';
+    say('bounceOut',`${n} bounce${n===1?'':'s'}. ${n===25?'It is raining!':n%50===0?'The neighbors have complained.':n%10===0?'Nice rhythm.':''}`);if(n%25===0)rain()},
+  dog(){F.dogs++;say('dogOut',`You have eaten ${F.dogs} hot dog${F.dogs===1?'':'s'}. ${F.dogs>=20?'Security has been told.':F.dogs>=10?'Please drink some water.':F.dogs>=5?'The vendor knows your name.':'Free with admission.'}`)},
+  ask(){say('askOut',any(BALL))},
+  mail(){say('mailOut',any(MAIL))},
+  coin(){say('coinOut',Math.random()<.01?'It landed on its edge. Nobody will believe you.':Math.random()<.5?'Heads.':'Tails.')},
+  shoot(){
+    const b=document.getElementById("f-shoot");
+    if(!ft.on){ft.on=true;ft.t=performance.now();b.textContent='Shoot!';say('ftOut','Click again when the ball is in the middle.');requestAnimationFrame(ftMove);return}
+    ft.on=false;b.textContent='Start';const off=Math.abs(ft.x-50),ok=off<9;ft.streak=ok?ft.streak+1:0;F.ftBest=Math.max(F.ftBest,ft.streak);
+    say('ftOut',`${ok?(off<3?'Swish!':'It rattles in!'):off>35?'Airball. The goose laughs.':'Clank.'} Streak: ${ft.streak}. Best: ${F.ftBest}.`)},
+  name(){const v=document.getElementById('hoopsName').value.trim();say('nameOut',v?`${v} "${pickBy(v.toLowerCase(),NICK)}" ${pickBy(v.toLowerCase()+'l',LAST)}, from ${pickBy(v.toLowerCase()+'t',TOWN)}`:'Type your name first.')},
+  sign(){const n=document.getElementById('guestName'),m=document.getElementById('guestMsg');if(!m.value.trim())return say('guestOut','Write a message first.');
+    F.guests.push([n.value.trim().slice(0,30)||'Anonymous',m.value.trim().slice(0,200)]);F.guests=F.guests.slice(-30);n.value=m.value='';document.getElementById('guests').innerHTML=guests();say('guestOut','Thanks for signing!')}
+};
+const say=(id,t)=>{const e=document.getElementById(id);if(e)e.textContent=t};
+const ft={on:false,x:0,t:0,streak:0};
+function ftMove(now){const e=document.getElementById('ftBall');if(!ft.on||!e){ft.on=false;return}
+  const speed=1500-Math.min(900,ft.streak*120);ft.x=50-50*Math.cos((now-ft.t)/speed*Math.PI*2);e.style.left=ft.x+'%';requestAnimationFrame(ftMove)}
+const fb=(f,l)=>`<button id="f-${f}" data-fun="${f}">${l}</button>`,o=(id,t='')=>`<span id="${id}" role="status">${t}</span>`;
+function funPage(S){
+  ft.on=false;
+  return `<h2>Fun corner</h2><p>Nothing on this page affects the game.</p>
+  <h3>Free throws</h3><div class="lane"><i></i><b id="ftBall">o</b></div><p>${fb('shoot','Start')} ${o('ftOut',`Best streak: ${F.ftBest}. It speeds up as you go.`)}</p>
+  <h3>Bounce the ball</h3><p>${fb('bounce','Bounce')} <b id="ball">O</b> ${o('bounceOut',F.bounce?F.bounce+' bounces so far.':'')}</p>
+  <h3>Hot dog stand</h3><p>${fb('dog','Eat a hot dog')} ${o('dogOut')}</p>
+  <h3>Magic basketball</h3><p>Think of a yes or no question. ${fb('ask','Ask the ball')} ${o('askOut')}</p>
+  <h3>Coin flip</h3><p>${fb('coin','Flip')} ${o('coinOut')}</p>
+  <h3>Fan mail</h3><p>${fb('mail','Open a letter')} ${o('mailOut')}</p>
+  <h3>What's your hoops name?</h3><p><input id="hoopsName" maxlength="30" aria-label="Your name" placeholder="Your name"> ${fb('name','Tell me')} ${o('nameOut')}</p>
+  <h3>Badges</h3><div id="shelf">${shelf()}</div>
+  <h3>Record book</h3>${records(S)}
+  <h3>Hall of Fame</h3>${hall(S)}
+  <h3>Guestbook</h3><ul id="guests">${guests()}</ul><p>What you write is saved only in this browser.</p>
+  <p><input id="guestName" maxlength="30" aria-label="Name" placeholder="Name"> <input id="guestMsg" maxlength="200" aria-label="Message" placeholder="Message"> ${fb('sign','Sign')} ${o('guestOut')}</p>
+  <p class="small">Hint: there is a secret. It is a four-letter word for scoring, and you type it.</p>`;
+}
+function rain(){
+  if(calm()||document.querySelector('.drop'))return;
+  for(let i=0;i<24;i++){const e=document.createElement('span');e.className='drop';e.textContent='\u{1F3C0}';e.setAttribute('aria-hidden','true');
+    e.style.cssText=`left:${rnd(95)}%;animation-duration:${2+Math.random()*2}s;animation-delay:${Math.random()}s;font-size:${18+rnd(22)}px`;
+    e.onanimationend=()=>e.remove();document.body.append(e)}
+}
+let lastS;
+function funAfter(S){
+  lastS=S;
+  ticker(S);
+  document.title='1v1 Hoops Investor';
+  const m=S.inv[0].money,r=RANK.filter(x=>m>=x[0]).at(-1)[1];
+  document.getElementById('foot').innerHTML=`Your job title: <b>${S.inv[0].out?'Former investor':r}</b><br>You are visitor <span class="count">${String(F.visits).padStart(6,'0')}</span> (they were all you)<br>This page is under construction and always will be. Best viewed sitting down.`;
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-fun]');if(b){FUN[b.dataset.fun]();fsave();badges(lastS);document.getElementById('shelf').innerHTML=shelf()}});
+let typed='';
+document.addEventListener('keydown',e=>{if(e.target.matches('input'))return;typed=(typed+e.key.toLowerCase()).slice(-4);if(typed==='dunk'){F.secret++;fsave();rain()}});
+document.addEventListener('visibilitychange',()=>{document.title=document.hidden?'Your players miss you':'1v1 Hoops Investor'});
+</script>
+
+<script>
+{
+const $=i=>document.getElementById(i),app=$('app'),KEY='hoops-investor-1';
+let S,tab='game',who=-1,asking=false,sorts={r:'total',c:'titles'};
+const f1=x=>String(Math.round(x*10)/10);
+const usd=x=>'$'+(Math.abs(x%1)<.005?x.toFixed(0):x.toFixed(2));
+const gain=x=>(x<0?'-':'+')+usd(Math.abs(x));
+const nm=p=>S.players[p].name;
+const btn=(act,label,cls='',arg='')=>`<button class="${cls}" id="b-${act}${arg}" data-act="${act}" data-arg="${arg}">${label}</button>`;
+const link=p=>btn('player',nm(p),'link',p);
+const mine=p=>S.phase==='invest'?S.draft.some(d=>d.p===p):S.picks.some(k=>k.who===0&&k.p===p);
+const star=p=>nm(p)+(mine(p)?' *':'');
+const spent=()=>sum(S.draft.map(d=>sum(d.t)));
+const pct=x=>'+'+Math.round((x-1)*100)+'%';
+const grid=(head,rows)=>`<div class="scroll"><table><tr>${head}</tr>${rows}</table></div>`;
+const th=(l,left)=>`<th${left?' class="l"':''}>${l}</th>`;
+
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+
+function investors(){
+  const L=S.inv.map((v,i)=>({...v,i})),on=L.filter(v=>!v.replaced).sort((a,b)=>a.out-b.out||b.money-a.money||b.champs-a.champs||a.i-b.i),off=L.filter(v=>v.replaced).reverse();
+  return grid(th('Investor',1)+th('Style',1)+th('$')+th('Seasons played')+th('Champions invested in'),
+    on.map(v=>`<tr class="${v.i?'':'me'} ${v.out?'out':''}"><td class="l">${v.name}</td><td class="l">${v.i?STYLES[v.style]:'-'}</td><td>${usd(v.money)}</td><td>${v.seasons}</td><td>${v.champs}</td></tr>`).join(''))
+    +`<p>Total cash: <b>${usd(cash(S)+(S.pay||S.phase==='invest'?0:sum(S.picks.map(k=>k.amt))))}</b></p>`
+    +(off.length?`<h3>Bankrupt investors</h3>`+grid(th('Investor',1)+th('Went bankrupt')+th('Seasons played')+th('Champions invested in'),
+      off.map(v=>`<tr><td class="l">${v.name}</td><td>Season ${v.outIn}</td><td>${v.seasons}</td><td>${v.champs}</td></tr>`).join('')):'');
+}
+function ratings(pick){
+  const k=sorts.r,val=p=>k==='total'?total(S.players[p]):k==='age'?-S.players[p].age:S.players[p].t[k];
+  const o=S.league.slice().sort((a,b)=>val(b)-val(a)||total(S.players[b])-total(S.players[a])||a-b);
+  const h=(i,l)=>`<th>${btn('sortr',l,'link',i)}</th>`;
+  return grid(th('Player',1)+(pick?th('Invest'):'')+h('age','Age')+h('total','Total')+TRAITS.map((t,i)=>h(i,t)).join('')+th('Your loyalty')+th('Last season')+th('Titles'),
+    o.map(p=>{const x=S.players[p],l=loyalty(S,0,p);return `<tr class="${mine(p)?'me':''}"><td class="l">${link(p)}</td>${
+      pick?`<td>${btn('pick',mine(p)?'Remove':'Pick','',p)}</td>`:''}<td>${x.age}</td><td><b>${f1(total(x))}</b>/50</td>${
+      x.t.map((v,j)=>`<td>${f1(v)}${pick&&S.own[p][j]>.05?` <span class="up">+${f1(S.own[p][j])}</span>`:''}</td>`).join('')}<td>${l>1?pct(l):'-'}</td><td>${x.last||(x.log.length?'-':'New')}</td><td>${x.titles}</td></tr>`}).join(''));
+}
+function draftBox(){
+  if(!S.draft.length)return '<p>Pick 1 or 2 players from the table below.</p>';
+  const left=budget(S.inv[0])-spent();
+  return grid(th('Trait',1)+S.draft.map(d=>th(nm(d.p))).join(''),
+    TRAITS.map((t,j)=>`<tr><td class="l">${t}</td>${S.draft.map((d,k)=>{const now=S.players[d.p].t[j];
+      return `<td>${f1(now)} <button class="pm" id="m${k}${j}" data-act="dec" data-arg="${k}${j}" aria-label="Less ${t} for ${nm(d.p)}" ${d.t[j]?'':'disabled'}>-</button> <b class="n">+${d.t[j]}</b> <button class="pm" id="p${k}${j}" data-act="inc" data-arg="${k}${j}" aria-label="More ${t} for ${nm(d.p)}" ${left>0&&now+d.t[j]<CAP-.001?'':'disabled'}>+</button></td>`}).join('')}</tr>`).join('')
+    +`<tr><td class="l"><b>Invested</b></td>${S.draft.map(d=>`<td><b>$${sum(d.t)}</b></td>`).join('')}</tr>`);
+}
+function standings(){
+  const T=table(S);
+  return `<p>* = your player. Top 4 make the semifinals. Last place is relegated.</p>`+grid(th('')+th('Player',1)+th('Age')+th('W')+th('L')+th('+/-')+th('Rating')+th('Backed by',1),
+    T.map((x,i)=>`<tr class="${mine(x.p)?'me':''}"><td>${i+1}</td><td class="l">${link(x.p)}</td><td>${S.players[x.p].age}</td><td>${x.w}</td><td>${x.l}</td><td>${x.d>0?'+':''}${x.d}</td><td>${f1(total(S.players[x.p]))}</td><td class="l">${
+      S.picks.filter(k=>k.p===x.p).map(k=>S.inv[k.who].name+' $'+k.amt).join(', ')||'-'}</td></tr>`).join(''));
+}
+const line=g=>`<b>${star(winner(g))}</b> beat ${star(loser(g))}, ${Math.max(g.sa,g.sb)}-${Math.min(g.sa,g.sb)}`;
+const games=G=>`<ul>${G.map(g=>`<li>${line(g)}</li>`).join('')}</ul>`;
+const results=()=>S.results.length?`<details><summary>All season results</summary>${S.results.map((r,i)=>`<h3>Game ${i+1}</h3>${games(r)}`).join('')}</details>`:'';
+
+const VIEW={
+  invest(){
+    const b=budget(S.inv[0]);
+    return `<h2>Season ${S.season}: invest</h2>
+    ${S.news.length?`<h3>Offseason news</h3><ul>${S.news.map(n=>`<li>${n}</li>`).join('')}<li>Every returning player's traits dropped by ${f1(S.drop)}. Then each player spent their own $10.</li></ul>`:'<p>Each player has already spent their own $10.</p>'}
+    <p>Left to invest: <b>$${b-spent()}</b> of $${b}</p>${draftBox()}
+    <p>${btn('submit','Lock in investments','go')}</p><p class="err" id="err" role="alert"></p>
+    <h3>Players</h3><p><span class="up">+n</span> = what the player bought this season. Click a column name to sort, or a player to see their career.</p>${ratings(true)}`},
+  reveal(){
+    return `<h2>Season ${S.season}: investments revealed</h2>${
+    grid(th('Investor',1)+th('Player',1)+th('$')+TRAITS.map(t=>th(t)).join('')+th('Loyalty'),
+      S.picks.map(k=>{const l=loyalty(S,k.who,k.p);return `<tr class="${k.who?'':'me'}"><td class="l">${S.inv[k.who].name}</td><td class="l">${nm(k.p)}</td><td>$${k.amt}</td>${k.t.map(n=>`<td>${n?'+'+n:''}</td>`).join('')}<td>${l>1?pct(l):''}</td></tr>`}).join(''))}
+    <p>${btn('round','Start the season','go')}</p><h3>Player ratings for this season</h3>${ratings(false)}`},
+  season(){
+    return `<h2>Season ${S.season}: game ${S.round} of 9</h2><p>${btn('round','Play next game','go')} ${btn('rest','Skip to end of season')}</p>
+    ${games(S.results.at(-1))}<h3>Standings</h3>${standings()}${results()}`},
+  seasonEnd(){
+    const T=table(S);
+    return `<h2>Season ${S.season}: regular season over</h2><p>Semifinals: <b>${star(T[0].p)}</b> v <b>${star(T[3].p)}</b>, and <b>${star(T[1].p)}</b> v <b>${star(T[2].p)}</b>.</p>
+    <p>${btn('semis','Play the semifinals','go')}</p><h3>Final standings</h3>${standings()}${results()}`},
+  semis(){
+    return `<h2>Season ${S.season}: semifinals</h2>${games(S.semis)}<p>The final: <b>${star(winner(S.semis[0]))}</b> v <b>${star(winner(S.semis[1]))}</b>.</p>
+    <p>${btn('final','Play the final','go')}</p><h3>Final standings</h3>${standings()}${results()}`},
+  payout(){
+    const c=winner(S.final),me=S.pay.filter(k=>!k.who),put=sum(me.map(k=>k.amt)),got=sum(me.map(k=>k.got)),v=S.inv[0];
+    const bust=S.inv.filter((x,i)=>i&&x.outIn===S.season).map(x=>x.name);
+    return `<h2>Season ${S.season}: ${nm(c)} wins the championship!</h2>
+    ${me.length?`<p>You invested $${put} and got back <b>${usd(got)}</b>. ${mine(c)?'You backed the champion. ':''}You now have <b>${usd(v.money)}</b>.</p>`:''}
+    ${bust.length?`<p><b>${bust.join(' and ')} went bankrupt.</b></p>`:''}
+    ${v.out?`<p><b>You have less than $1 left, so you are bankrupt. You lasted ${v.seasons} season${v.seasons===1?'':'s'} and backed ${v.champs} champion${v.champs===1?'':'s'}.</b></p><p>${btn('new','Start a new game','go')}</p>`
+      :`<p>${btn('next','Go to season '+(S.season+1),'go')}</p>`}
+    <h3>Final</h3>${games([S.final])}<h3>Semifinals</h3>${games(S.semis)}
+    ${S.pay.length?`<h3>Payouts</h3><p>The pot was ${usd(S.pot)}. Each prize point an investor earned paid ${usd(S.rate)}.</p>${
+    grid(th('Investor',1)+th('Player',1)+th('Invested')+th('Loyalty')+th('Cut')+th("Player's points")+th('Points earned')+th('Got back')+th('Profit'),
+      S.pay.map(k=>`<tr class="${k.who?'':'me'}"><td class="l">${S.inv[k.who].name}</td><td class="l">${nm(k.p)}</td><td>$${k.amt}</td><td>${k.loy>1?pct(k.loy):''}</td><td>${Math.round(k.cut*100)}%</td><td>${S.earn[k.p]}</td><td>${f1(k.pts)}</td><td>${usd(k.got)}</td><td>${gain(k.got-k.amt)}</td></tr>`).join(''))}`:''}
+    <h3>Final standings</h3>${standings()}${results()}`}
+};
+
+const status=p=>({league:'League',minor:'Minor league',retired:'Retired'})[p.status];
+function career(p){
+  const L=p.log,s=k=>sum(L.map(x=>x[k])),w=s('w'),l=s('l'),n=L.length;
+  return {name:p.name,age:p.age,status:status(p),n,w,l,pct:w+l?w/(w+l):0,titles:p.titles,finals:L.filter(x=>x.res==='Final'||x.res==='Champion').length,
+    playoffs:L.filter(x=>x.res).length,f:s('f'),a:s('a'),best:n?Math.max(...L.map(x=>x.rating)):0,inv:s('inv'),rel:p.rel};
+}
+const note=()=>S.since?`<p>You started this game before career stats were added, so everything except titles counts from season ${S.since}.</p>`:'';
+const COLS=[['age','Age'],['status','Status'],['n','Seasons'],['w','W'],['l','L'],['pct','Win %'],['playoffs','Playoffs'],['finals','Finals'],['titles','Titles'],['f','Points for'],['a','Points against'],['best','Best rating'],['inv','$ invested in them'],['rel','Relegated']];
+const show=(c,k)=>k==='pct'?(c.w+c.l?Math.round(c.pct*100)+'%':'-'):k==='inv'?'$'+c.inv:k==='best'?(c.best?f1(c.best):'-'):c[k];
+function careers(){
+  const k=sorts.c,R=S.players.map((p,i)=>({i,...career(p)})).sort((a,b)=>(k==='status'?a.status.localeCompare(b.status):b[k]-a[k])||b.titles-a.titles||b.w-a.w||a.i-b.i);
+  return `<h2>Player careers</h2>${note()}<p>Click a column name to sort, or a player to see every season. Points include playoff games.</p>`+
+    grid(th('Player',1)+COLS.map(c=>`<th>${btn('sortc',c[1],'link',c[0])}</th>`).join(''),
+      R.map(c=>`<tr><td class="l name">${link(c.i)}</td>${COLS.map(x=>`<td>${show(c,x[0])}</td>`).join('')}</tr>`).join(''));
+}
+function profile(){
+  const p=S.players[who],c=career(p),L=S.ledger[who]||{};
+  return `<p>${btn('tab','Back to all players','link','careers')}</p><h2>${p.name}</h2>
+  <p>Age ${p.age}. ${p.status==='retired'?`Retired after season ${p.retired}.`:p.status==='minor'?'In the minor league.':'In the league.'} Total rating ${f1(total(p))}/50.</p>${note()}
+  <h3>Career</h3>${grid(COLS.slice(2).map(x=>th(x[1])).join(''),`<tr>${COLS.slice(2).map(x=>`<td>${show(c,x[0])}</td>`).join('')}</tr>`)}
+  <h3>Traits now</h3>${grid(TRAITS.map(t=>th(t)).join(''),`<tr>${p.t.map(x=>`<td>${f1(x)}</td>`).join('')}</tr>`)}
+  <h3>Season by season</h3>${p.log.length?grid(th('Season')+th('Age')+th('Rating')+th('W')+th('L')+th('Finish')+th('Playoffs',1)+th('$ invested'),
+    p.log.slice().reverse().map(x=>`<tr><td>${x.s}</td><td>${x.age}</td><td>${f1(x.rating)}</td><td>${x.w}</td><td>${x.l}</td><td>${x.rank}</td><td class="l">${x.res||'-'}</td><td>$${x.inv}</td></tr>`).join('')):'<p>No finished seasons yet.</p>'}
+  <h3>Investors</h3>${Object.keys(L).length?grid(th('Investor',1)+th('Seasons')+th('Invested')+th('Got back')+th('Profit'),
+    Object.entries(L).sort((a,b)=>b[1].amt-a[1].amt).map(([w,l])=>`<tr class="${+w?'':'me'}"><td class="l">${S.inv[w].name}</td><td>${l.n}</td><td>$${l.amt}</td><td>${usd(l.got)}</td><td>${gain(l.got-l.amt)}</td></tr>`).join('')):'<p>Nobody has invested in this player yet.</p>'}${facts(p)}`;
+}
+function invested(){
+  const V=S.inv.map((v,i)=>({...v,i})).filter(v=>!v.replaced||Object.values(S.ledger).some(l=>l[v.i])).sort((a,b)=>!!a.replaced-!!b.replaced||a.i-b.i);
+  const R=Object.keys(S.ledger).map(p=>({p,t:sum(Object.values(S.ledger[p]).map(l=>l.amt))})).sort((a,b)=>b.t-a.t);
+  const all=i=>Object.values(S.ledger).map(l=>l[i]).filter(Boolean),cell=l=>l&&l.amt?`$${l.amt}<br><span class="${l.got<l.amt?'dn':'up'}">${gain(l.got-l.amt)}</span>`:'';
+  return `<h2>Total invested</h2>${note()}${R.length?`<p>Each cell shows the total an investor has put into a player, with their profit or loss under it.</p>`+
+    grid(th('Player',1)+V.map(v=>th(v.name+(v.out?'<br>(bankrupt)':''))).join('')+th('Total'),
+      R.map(r=>`<tr><td class="l name">${link(r.p)}</td>${V.map(v=>`<td class="${v.i?'':'me'}">${cell(S.ledger[r.p][v.i])}</td>`).join('')}<td><b>$${r.t}</b></td></tr>`).join('')
+      +`<tr><td class="l name"><b>Total</b></td>${V.map(v=>{const a=all(v.i);return `<td class="${v.i?'':'me'}">${cell({amt:sum(a.map(l=>l.amt)),got:sum(a.map(l=>l.got))})}</td>`}).join('')}<td><b>$${sum(R.map(r=>r.t))}</b></td></tr>`)
+    :'<p>Nothing yet. Finish a season first.</p>'}`;
+}
+function champions(){
+  return `<h2>Past champions</h2>`+(S.hist.length?grid(th('Season')+th('Champion',1)+th('Beat',1)+th('Score')+th('Backed by',1)+th('Your $ after'),
+    S.hist.map(h=>`<tr class="${h.backers.includes(0)?'me':''}"><td>${h.season}</td><td class="l">${link(h.champ).replace('id="','id="s'+h.season)}</td><td class="l">${nm(h.run)}</td><td>${h.score}</td><td class="l">${h.backers.map(b=>S.inv[b].name).join(', ')||'nobody'}</td><td>${usd(h.money)}</td></tr>`).join('')):'<p>Nothing yet. Finish a season first.</p>');
+}
+const TABS={game:['Game',()=>`${VIEW[S.phase]()}<h2>Investors</h2>${investors()}${around(S)}`],careers:['Player careers',careers],invested:['Total invested',invested],champions:['Past champions',champions],fun:['Fun corner',()=>funPage(S)]};
+
+function draw(top){
+  const id=document.activeElement?.id;
+  badges(S);
+  app.innerHTML=`<p id="nav">${Object.entries(TABS).map(([k,t])=>k===tab?`<b>${t[0]}</b>`:btn('tab',t[0],'link',k)).join(' | ')}</p><hr>${tab==='player'?profile():TABS[tab][1]()}`;
+  $('newgame').innerHTML=asking?`Erase this game and start over? ${btn('new','Yes, start over')} ${btn('no','No')}`:btn('ask','Start a new game','link');
+  if(top){scrollTo(0,0);app.querySelector('.go')?.focus({preventScroll:true})}
+  else if(id){let e=$(id);if(e?.disabled)e=$(id.replace(/^[mp]/,c=>c==='m'?'p':'m'));e?.focus({preventScroll:true})}
+  save();funAfter(S);
+}
+const ACT={
+  tab(a){tab=a;return true},
+  player(a){tab='player';who=+a;return true},
+  pick(a){const p=+a,i=S.draft.findIndex(d=>d.p===p);
+    if(i>=0)S.draft.splice(i,1);
+    else if(S.draft.length===2){$('err').textContent='You can only invest in 2 players. Remove one first.';$('err').scrollIntoView({block:'center'});return false}
+    else S.draft.push({p,t:[0,0,0,0,0]})},
+  inc(a){const d=S.draft[a[0]],j=+a[1];if(spent()<budget(S.inv[0])&&S.players[d.p].t[j]+d.t[j]<CAP-.001)d.t[j]++},
+  dec(a){const d=S.draft[a[0]],j=+a[1];if(d.t[j])d.t[j]--},
+  sortr(a){sorts.r=a},sortc(a){sorts.c=a},
+  submit(){if(!spent()){$('err').textContent='Invest at least $1 first.';return false}submit(S,S.draft);return true},
+  round(){playRound(S);return true},
+  rest(){while(S.round<9)playRound(S);return true},
+  semis(){playSemis(S);return true},
+  final(){playFinal(S);if(mine(winner(S.final)))rain();return true},
+  next(){nextSeason(S);return true},
+  ask(){asking=true},no(){asking=false},
+  new(){asking=false;tab='game';S=newGame();return true}
+};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;const r=ACT[b.dataset.act](b.dataset.arg);if(r!==false)draw(r===true)});
+$('points').textContent=`Players earn prize points: ${POINTS.win} per season win, plus ${POINTS.semi} for losing a semifinal, ${POINTS.runner} for losing the final or ${POINTS.champ} for winning the title.`;
+
+function start(d){
+  let s=d&&d.S;
+  if(!s)try{s=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+  try{S=s?upgrade(s):newGame()}catch(e){S=newGame()}
+  draw(false);
+}
+const hot=window.claude?.hot;
+hot?.snapshot(()=>({S}));
+hot?.ready?hot.ready(start):start(hot?.data);
+}
+</script>
+</body>
+</html>
