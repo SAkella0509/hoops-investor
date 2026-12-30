@@ -68,7 +68,7 @@ input{font:16px Arial,Helvetica,sans-serif;padding:4px;max-width:100%}
 <li>You earn a cut of your players' points. Your cut is your $ divided by all the $ in that player this season, including the player's own $10. So backing a player nobody else picked pays more.</li>
 <li><b>Loyalty:</b> each season in a row you invest in a player makes your $ count 20% more when the cut is worked out, up to double. Skip a season and it resets. It is kept while a player is in the minor league.</li>
 <li>All the money invested, plus $1, goes back to investors in proportion to the points they earned. So the total cash in the game grows by $1 a season.</li>
-<li>If you end a season with less than $1, you are bankrupt. You can come back the next season as the replacement investor: you get $10 and keep your stats, but lose your loyalty bonuses. When a bot goes bankrupt, a new investor takes the seat with $10. Payouts are slightly smaller for a few seasons after that, until the total is back on track.</li>
+<li>If you end a season with less than $1, you are bankrupt. You can come back the next season as a new investor with $10 and a name you choose. Your old investor moves to the bankrupt list. When a bot goes bankrupt, a new investor takes the seat with $10. Payouts are slightly smaller for a few seasons after that, until the total is back on track.</li>
 </ul>
 <p><b>Between seasons</b></p>
 <ul>
@@ -282,7 +282,7 @@ function ageTraits(p){
     p.t[j]=Math.max(0,p.t[j]-1);
   }
 }
-function nextSeason(s){
+function nextSeason(s,newName){
   const news=s.news=[],P=s.players,last=table(s).at(-1).p;
   s.prev=s.picks;
   // Minor league: train, age, sometimes retire.
@@ -310,12 +310,19 @@ function nextSeason(s){
   for(let i=0;i<60;i++){const d=(lo+hi)/2;sum(stay.flatMap(i=>P[i].t.map(x=>Math.max(0,x-d))))>target?lo=d:hi=d}
   [...stay,...(relegated<0?[]:[relegated])].forEach(i=>P[i].t=P[i].t.map(x=>Math.max(0,x-lo)));
   s.drop=lo;s.league=s.league.filter(i=>!gone.includes(i)).concat(joining);
-  // If you went bankrupt, you come back as the replacement investor: $10, no loyalty, same lifetime stats.
-  const you=s.inv[0];
-  if(you.out){
-    you.out=false;you.money=STAKE;you.busts=(you.busts||0)+1;
+  // If you went bankrupt, you take the open seat as a new investor. Seat 0 is always you,
+  // so the old investor moves to the end of the list along with their history.
+  const old=s.inv[0];
+  if(old.out){
+    const at=s.inv.length;
+    s.inv.push({...old,money:0,replaced:true,mine:true});
+    s.inv[0]=newInvestor(newName||'You','',s.season+1);
+    Object.values(s.ledger).forEach(l=>{if(l[0]){l[at]=l[0];l[0]=undefined}});
+    s.ledger=JSON.parse(JSON.stringify(s.ledger));
+    s.hist.forEach(h=>h.backers=h.backers.map(w=>w===0?at:w));
+    s.prev=s.prev.map(k=>k.who===0?{...k,who:at}:k);
     s.streak=Object.fromEntries(Object.entries(s.streak).filter(([k])=>!k.startsWith('0:')));
-    news.push(`${you.name} went bankrupt, then came back as the replacement investor with $${STAKE}.`);
+    news.push(`${old.name} went bankrupt. ${s.inv[0].name} (you) takes the open seat with $${STAKE}.`);
   }
   // A new investor takes each bankrupt bot's seat.
   s.inv.slice().forEach((v,i)=>{
@@ -401,9 +408,10 @@ function ticker(S){
 }
 
 const RANK=[[0,'Unpaid intern'],[5,'Couch scout'],[10,'Person with opinions'],[15,'Assistant to the investor'],[20,'Regional hoops enthusiast'],[30,'Serious person with a folder'],[45,'Basketball baron'],[65,'Hoops tycoon'],[90,'Owner of several boats']];
+const life=(S,k)=>sum(S.inv.filter((v,i)=>!i||v.mine).map(v=>v[k]));   // across every investor you have played as
 const BADGES=[
-  ['champ','Ring bearer','Back a champion',S=>S.inv[0].champs>=1],['champ5','Handful of rings','Back 5 champions',S=>S.inv[0].champs>=5],
-  ['ten','Regular','Play 10 seasons',S=>S.inv[0].seasons>=10],['25','Quarter century','Reach $25',S=>S.inv[0].money>=25],['50','Fancy wallet','Reach $50',S=>S.inv[0].money>=50],
+  ['champ','Ring bearer','Back a champion',S=>life(S,'champs')>=1],['champ5','Handful of rings','Back 5 champions',S=>life(S,'champs')>=5],
+  ['ten','Regular','Play 10 seasons',S=>life(S,'seasons')>=10],['25','Quarter century','Reach $25',S=>S.inv[0].money>=25],['50','Fancy wallet','Reach $50',S=>S.inv[0].money>=50],
   ['loyal','Ride or die','Reach +100% loyalty with a player',S=>Object.keys(S.streak).some(k=>k.startsWith('0:')&&S.streak[k]>=5)],
   ['last','Oops','Invest in a player who finishes last',S=>S.phase==='payout'&&S.picks.some(k=>!k.who&&k.p===table(S).at(-1).p)],
   ['broke','Character building','Go bankrupt',S=>S.inv[0].out],['bounce','Dribbler','Bounce the ball 100 times',()=>F.bounce>=100],
@@ -510,17 +518,18 @@ function rename(x){
   if(S.inv.some((v,i)=>i&&!v.out&&v.name.toLowerCase()===n.toLowerCase()))return `There is already an investor called ${n}.`;
   S.inv[0].name=n;try{localStorage.setItem(NKEY,n)}catch(e){}save();return '';
 }
-const nameBox=()=>`<p><label for="myName">Your name:</label> <input id="myName" maxlength="20" autocomplete="off" value="${S.inv[0].name==='You'?'':S.inv[0].name}"> ${btn('rename','Save name')} <span class="err" id="nameErr" role="alert"></span></p>`;
-const nth=n=>n+(n%100>10&&n%100<14?'th':['th','st','nd','rd'][n%10]||'th');
+const nameBox=()=>S.inv[0].out?'':`<p><label for="myName">Your name:</label> <input id="myName" maxlength="20" autocomplete="off" value="${S.inv[0].name==='You'?'':S.inv[0].name}"> ${btn('rename','Save name')} <span class="err" id="nameErr" role="alert"></span></p>`;
+const isMe=i=>i===0||!!S.inv[i].mine;   // you, or an investor you played as before
+let nextName='';
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 
 function investors(){
   const L=S.inv.map((v,i)=>({...v,i})),on=L.filter(v=>!v.replaced).sort((a,b)=>a.out-b.out||b.money-a.money||b.champs-a.champs||a.i-b.i),off=L.filter(v=>v.replaced).reverse();
   return grid(th('Investor',1)+th('Style',1)+th('$')+th('Seasons played')+th('Champions invested in'),
-    on.map(v=>`<tr class="${v.i?'':'me'} ${v.out?'out':''}"><td class="l">${v.name}${v.busts?` (${nth(v.busts+1)} try)`:''}</td><td class="l">${v.i?STYLES[v.style]:'-'}</td><td>${usd(v.money)}</td><td>${v.seasons}</td><td>${v.champs}</td></tr>`).join(''))
+    on.map(v=>`<tr class="${v.i?'':'me'} ${v.out?'out':''}"><td class="l">${v.name}</td><td class="l">${v.i?STYLES[v.style]:'-'}</td><td>${usd(v.money)}</td><td>${v.seasons}</td><td>${v.champs}</td></tr>`).join(''))
     +`<p>Total cash: <b>${usd(cash(S)+(S.pay||S.phase==='invest'?0:sum(S.picks.map(k=>k.amt))))}</b></p>`
     +nameBox()+(off.length?`<h3>Bankrupt investors</h3>`+grid(th('Investor',1)+th('Went bankrupt')+th('Seasons played')+th('Champions invested in'),
-      off.map(v=>`<tr><td class="l">${v.name}</td><td>Season ${v.outIn}</td><td>${v.seasons}</td><td>${v.champs}</td></tr>`).join('')):'');
+      off.map(v=>`<tr class="${v.mine?'me':''}"><td class="l">${v.name}</td><td>Season ${v.outIn}</td><td>${v.seasons}</td><td>${v.champs}</td></tr>`).join('')):'');
 }
 function ratings(pick){
   const k=sorts.r,val=p=>k==='total'?total(S.players[p]):k==='age'?-S.players[p].age:S.players[p].t[k];
@@ -578,7 +587,7 @@ const VIEW={
     return `<h2>Season ${S.season}: ${nm(c)} wins the championship!</h2>
     ${me.length?`<p>You invested $${put} and got back <b>${usd(got)}</b>. ${mine(c)?'You backed the champion. ':''}You now have <b>${usd(v.money)}</b>.</p>`:''}
     ${bust.length?`<p><b>${bust.join(' and ')} went bankrupt.</b></p>`:''}
-    ${v.out?`<p><b>You have less than $1 left, so you are bankrupt. So far you have played ${v.seasons} season${v.seasons===1?'':'s'} and backed ${v.champs} champion${v.champs===1?'':'s'}.</b></p><p>You can come back as the replacement investor with $${STAKE}. You keep your stats but lose your loyalty bonuses.</p><p>${btn('next','Come back in season '+(S.season+1),'go')}</p>`
+    ${v.out?`<p><b>You have less than $1 left, so you are bankrupt. You played ${v.seasons} season${v.seasons===1?'':'s'} and backed ${v.champs} champion${v.champs===1?'':'s'}.</b></p><p>You can come back as a new investor with $${STAKE}.</p><p><label for="newName">New investor's name:</label> <input id="newName" maxlength="20" autocomplete="off" value="${clean(nextName)}"> <span class="err" id="newErr" role="alert"></span></p><p>${btn('next','Come back in season '+(S.season+1),'go')}</p>`
       :`<p>${btn('next','Go to season '+(S.season+1),'go')}</p>`}
     <h3>Final</h3>${games([S.final])}<h3>Semifinals</h3>${games(S.semis)}
     ${S.pay.length?`<h3>Payouts</h3><p>The pot was ${usd(S.pot)}. Each prize point an investor earned paid ${usd(S.rate)}.</p>${
@@ -611,7 +620,7 @@ function profile(){
   <h3>Season by season</h3>${p.log.length?grid(th('Season')+th('Age')+th('Rating')+th('W')+th('L')+th('Finish')+th('Playoffs',1)+th('$ invested'),
     p.log.slice().reverse().map(x=>`<tr><td>${x.s}</td><td>${x.age}</td><td>${f1(x.rating)}</td><td>${x.w}</td><td>${x.l}</td><td>${x.rank}</td><td class="l">${x.res||'-'}</td><td>$${x.inv}</td></tr>`).join('')):'<p>No finished seasons yet.</p>'}
   <h3>Investors</h3>${Object.keys(L).length?grid(th('Investor',1)+th('Seasons')+th('Invested')+th('Got back')+th('Profit'),
-    Object.entries(L).sort((a,b)=>b[1].amt-a[1].amt).map(([w,l])=>`<tr class="${+w?'':'me'}"><td class="l">${S.inv[w].name}</td><td>${l.n}</td><td>$${l.amt}</td><td>${usd(l.got)}</td><td>${gain(l.got-l.amt)}</td></tr>`).join('')):'<p>Nobody has invested in this player yet.</p>'}${facts(p)}`;
+    Object.entries(L).sort((a,b)=>b[1].amt-a[1].amt).map(([w,l])=>`<tr class="${isMe(+w)?'me':''}"><td class="l">${S.inv[w].name}</td><td>${l.n}</td><td>$${l.amt}</td><td>${usd(l.got)}</td><td>${gain(l.got-l.amt)}</td></tr>`).join('')):'<p>Nobody has invested in this player yet.</p>'}${facts(p)}`;
 }
 function invested(){
   const V=S.inv.map((v,i)=>({...v,i})).filter(v=>!v.replaced||Object.values(S.ledger).some(l=>l[v.i])).sort((a,b)=>!!a.replaced-!!b.replaced||a.i-b.i);
@@ -619,13 +628,13 @@ function invested(){
   const all=i=>Object.values(S.ledger).map(l=>l[i]).filter(Boolean),cell=l=>l&&l.amt?`$${l.amt}<br><span class="${l.got<l.amt?'dn':'up'}">${gain(l.got-l.amt)}</span>`:'';
   return `<h2>Total invested</h2>${note()}${R.length?`<p>Each cell shows the total an investor has put into a player, with their profit or loss under it.</p>`+
     grid(th('Player',1)+V.map(v=>th(v.name+(v.out?'<br>(bankrupt)':''))).join('')+th('Total'),
-      R.map(r=>`<tr><td class="l name">${link(r.p)}</td>${V.map(v=>`<td class="${v.i?'':'me'}">${cell(S.ledger[r.p][v.i])}</td>`).join('')}<td><b>$${r.t}</b></td></tr>`).join('')
-      +`<tr><td class="l name"><b>Total</b></td>${V.map(v=>{const a=all(v.i);return `<td class="${v.i?'':'me'}">${cell({amt:sum(a.map(l=>l.amt)),got:sum(a.map(l=>l.got))})}</td>`}).join('')}<td><b>$${sum(R.map(r=>r.t))}</b></td></tr>`)
+      R.map(r=>`<tr><td class="l name">${link(r.p)}</td>${V.map(v=>`<td class="${isMe(v.i)?'me':''}">${cell(S.ledger[r.p][v.i])}</td>`).join('')}<td><b>$${r.t}</b></td></tr>`).join('')
+      +`<tr><td class="l name"><b>Total</b></td>${V.map(v=>{const a=all(v.i);return `<td class="${isMe(v.i)?'me':''}">${cell({amt:sum(a.map(l=>l.amt)),got:sum(a.map(l=>l.got))})}</td>`}).join('')}<td><b>$${sum(R.map(r=>r.t))}</b></td></tr>`)
     :'<p>Nothing yet. Finish a season first.</p>'}`;
 }
 function champions(){
   return `<h2>Past champions</h2>`+(S.hist.length?grid(th('Season')+th('Champion',1)+th('Beat',1)+th('Score')+th('Backed by',1)+th('Your $ after'),
-    S.hist.map(h=>`<tr class="${h.backers.includes(0)?'me':''}"><td>${h.season}</td><td class="l">${link(h.champ).replace('id="','id="s'+h.season)}</td><td class="l">${nm(h.run)}</td><td>${h.score}</td><td class="l">${h.backers.map(b=>S.inv[b].name).join(', ')||'nobody'}</td><td>${usd(h.money)}</td></tr>`).join('')):'<p>Nothing yet. Finish a season first.</p>');
+    S.hist.map(h=>`<tr class="${h.backers.some(isMe)?'me':''}"><td>${h.season}</td><td class="l">${link(h.champ).replace('id="','id="s'+h.season)}</td><td class="l">${nm(h.run)}</td><td>${h.score}</td><td class="l">${h.backers.map(b=>S.inv[b].name).join(', ')||'nobody'}</td><td>${usd(h.money)}</td></tr>`).join('')):'<p>Nothing yet. Finish a season first.</p>');
 }
 const TABS={game:['Game',()=>`${VIEW[S.phase]()}<h2>Investors</h2>${investors()}${around(S)}`],careers:['Player careers',careers],invested:['Total invested',invested],champions:['Past champions',champions],fun:['Fun corner',()=>funPage(S)]};
 
@@ -653,7 +662,13 @@ const ACT={
   rest(){while(S.round<9)playRound(S);return true},
   semis(){playSemis(S);return true},
   final(){playFinal(S);if(mine(winner(S.final)))rain();return true},
-  next(){nextSeason(S);return true},
+  next(){
+    if(S.inv[0].out){
+      const n=clean(nextName)||'You';
+      if(S.inv.some((v,i)=>i&&!v.out&&v.name.toLowerCase()===n.toLowerCase())){$('newErr').textContent=`There is already an investor called ${n}.`;return false}
+      nextSeason(S,n);nextName='';try{localStorage.setItem(NKEY,n)}catch(e){}
+    }else nextSeason(S);
+    return true},
   ask(){asking=true},no(){asking=false},
   new(){asking=false;tab='game';S=freshGame();return true},
   rename(){const m=rename($('myName').value);if(m){$('nameErr').textContent=m;return false}}
@@ -661,7 +676,8 @@ const ACT={
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;const r=ACT[b.dataset.act](b.dataset.arg);if(r!==false)draw(r===true)});
 // Also keep a typed name when the box loses focus. No redraw here, so the click that caused it still lands.
 document.addEventListener('change',e=>{if(e.target.id==='myName')$('nameErr').textContent=rename(e.target.value)});
-document.addEventListener('keydown',e=>{if(e.target.id==='myName'&&e.key==='Enter')$('b-rename').click()});
+document.addEventListener('input',e=>{if(e.target.id==='newName')nextName=e.target.value});
+document.addEventListener('keydown',e=>{if(e.target.id==='newName'&&e.key==='Enter')$('b-next').click();if(e.target.id==='myName'&&e.key==='Enter')$('b-rename').click()});
 $('points').textContent=`Players earn prize points: ${POINTS.win} per season win, plus ${POINTS.semi} for losing a semifinal, ${POINTS.runner} for losing the final or ${POINTS.champ} for winning the title.`;
 
 function start(d){
